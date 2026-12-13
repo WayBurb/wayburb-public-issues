@@ -56,7 +56,7 @@ async function githubRequest(path, options = {}) {
 
 async function listIssues() {
   const issues = [];
-  for (let page = 1; page <= 10; page += 1) {
+  for (let page = 1; ; page += 1) {
     const batch = await githubRequest(
       `/repos/${REPOSITORY}/issues?state=all&per_page=100&page=${page}`,
     );
@@ -102,9 +102,17 @@ function feedbackTime(value) {
   return Number.isNaN(date.getTime()) ? "Unknown" : date.toISOString();
 }
 
+function withinReportWindow(time, now) {
+  if (typeof time !== "string") return false;
+  const submitted = Date.parse(time);
+  return submitted >= now - 72 * 60 * 60 * 1000 && submitted <= now;
+}
+
 async function main() {
   if (!process.env.GITHUB_TOKEN) throw new Error("GITHUB_TOKEN is unavailable.");
-  const reports = await fetchReports();
+  const exported = await fetchReports();
+  const now = Date.now();
+  const reports = exported.filter((report) => withinReportWindow(report.time, now));
   const issues = await listIssues();
   let created = 0;
   let duplicates = 0;
@@ -112,7 +120,7 @@ async function main() {
 
   for (const data of reports) {
     const exactMarker = marker(data.id);
-    if (issues.some((issue) => String(issue.body || "").includes(exactMarker))) {
+    if (issues.some((issue) => String(issue.body || "").includes(`<!-- ${exactMarker} -->`))) {
       skipped += 1;
       continue;
     }
@@ -166,4 +174,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = {marker, sanitizeFeedback, similarity};
+module.exports = {marker, sanitizeFeedback, similarity, withinReportWindow, listIssues};
